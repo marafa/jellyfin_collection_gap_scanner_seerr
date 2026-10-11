@@ -1,0 +1,7 @@
+{
+  "jellyfin_url": "http://truenas.local:30013",
+  "jellyfin_api_key": "93307a6cc4a24778bd2747f8ed2bb95f",
+  "tmdb_api_key": "e1e24ca853bb2a016b54f3ef61a99d49"
+  "jellyseerr_url": "http://truenas.local:5055",
+  "jellyseerr_api_key": "YOUR_JELLYSEERR_API_KEY"
+}
