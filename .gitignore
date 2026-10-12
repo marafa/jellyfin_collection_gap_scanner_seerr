@@ -1,1 +1,4 @@
-.bak
+*.bak
+__pycache__
+jellyfin_collection_gaps.csv
+jellyfin_collection_gaps.txt

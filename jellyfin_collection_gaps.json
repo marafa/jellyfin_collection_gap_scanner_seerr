@@ -1,7 +1,8 @@
 {
   "jellyfin_url": "http://truenas.local:30013",
   "jellyfin_api_key": "93307a6cc4a24778bd2747f8ed2bb95f",
-  "tmdb_api_key": "e1e24ca853bb2a016b54f3ef61a99d49"
-  "jellyseerr_url": "http://truenas.local:5055",
-  "jellyseerr_api_key": "YOUR_JELLYSEERR_API_KEY"
+  "tmdb_api_key": "e1e24ca853bb2a016b54f3ef61a99d49",
+  "jellyseer_url": "http://localhost:5055",
+  "jellyseer_api_key": "MTc5MTc0ODM1MDUyNWI5MjE2MjAzLWIzMmQtNGI2OC04YWRhLTBhMjQyYjNkNjUxZg==",
+  "collection_parent_id": "9d7ad6afe9afa2dab1a2f6e00ad28fa6"
 }

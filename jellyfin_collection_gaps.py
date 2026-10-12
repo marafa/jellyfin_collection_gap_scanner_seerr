@@ -12,18 +12,87 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# Determine script directory automatically from __file__
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Derived paths from script location
+CONFIG_FILE = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.json")
+TXT_REPORT = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.txt")
+CSV_REPORT = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.csv")
+
+# ============================================================
+# JELLYSEER HELPERS
+# ============================================================
+
+JELLYSEER_URL = ""
+JELLYSEER_API_KEY = ""
+
+
+def jellyseer_request(path, method="GET", json_body=None, label="Jellyseer", jellyseer_url="", jellyseer_api_key=""):
+    url = f"{jellyseer_url.rstrip('/')}{path}"
+    headers = {
+        "X-Api-Key": jellyseer_api_key,
+        "Content-Type": "application/json",
+    }
+    if json_body:
+        data = json.dumps(json_body).encode("utf-8")
+    else:
+        data = None
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        print(f"\n{label} HTTP {e.code}:\n{body}\n")
+        raise
+    except Exception as e:
+        print(f"\n{label} request failed: {e}\n")
+        raise
+
+
+def push_missing_to_jellyseer(collection_name, missing_movies, jellyseer_url, jellyseer_api_key):
+    """Push missing movies to Jellyseer for Radarr integration."""
+    if not jellyseer_url or not jellyseer_api_key:
+        print("ERROR: Jellyseer not configured. Set jellyseer_url and jellyseer_api_key in config.")
+        return
+
+    print(f"Pushing {len(missing_movies)} missing movies from '{collection_name}' to Jellyseer...")
+
+    for movie in missing_movies:
+        try:
+            body = {
+                "mediaType": "movie",
+                "mediaId": int(movie["id"]),
+                "qualityProfileId": 1,
+                "languageProfileId": 1,
+                "addOptions": {
+                    "importOption": "download",
+                    "searchForMissingArtworks": True,
+                },
+            }
+            result = jellyseer_request(
+                "/api/v1/request",
+                method="POST",
+                json_body=body,
+                label="Jellyseer",
+                jellyseer_url=jellyseer_url,
+                jellyseer_api_key=jellyseer_api_key,
+            )
+            print(f"  -> Requested: {movie['title']} (TMDb {movie['id']}) - Jellyseer ID: {result.get('id')}")
+        except Exception as e:
+            print(f"  -> Failed to request {movie['title']}: {e}")
+
 # ============================================================
 # CONFIGURATION
 # ============================================================
 
-SCRIPT_DIR = "/home/truenas_admin/bin"
-CONFIG_FILE = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.json")
 COLLECTION_PARENT_ID = "9d7ad6afe9afa2dab1a2f6e00ad28fa6"
-TXT_REPORT = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.txt")
-CSV_REPORT = os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.csv")
-
-# Set to True to print extra detail for every collection.
 DEBUG = False
+
+# Jellyseer configuration
+JELLYSEER_URL = ""
+JELLYSEER_API_KEY = ""
 
 # ============================================================
 # CONFIG
@@ -31,28 +100,41 @@ DEBUG = False
 
 
 def load_config():
-    if not os.path.isfile(CONFIG_FILE):
-        print(f"\nERROR: Configuration file not found:\n  {CONFIG_FILE}\n")
+    # Try loading config from the script's directory first,
+    # then fall back to user home
+    config_candidates = [
+        os.path.join(SCRIPT_DIR, "jellyfin_collection_gaps.json"),
+        os.path.expanduser("~/jellyfin_collection_gaps.json"),
+    ]
+    
+    config = None
+    
+    for candidate in config_candidates:
+        if os.path.isfile(candidate):
+            try:
+                with open(candidate, "r", encoding="utf-8") as f:
+                    config = json.load(f)
+                break
+            except (json.JSONDecodeError, OSError) as e:
+                print(f"\nERROR: Invalid JSON in {candidate}: {e}\n")
+                config = None
+                continue
+    
+    if config is None:
+        print(f"\nERROR: Configuration file not found.\n")
         print("Create it with:\n")
         print("""{
-  "jellyfin_url": "http://truenas.local:30013",
-  "jellyfin_api_key": "YOUR_JELLYFIN_API_KEY_HERE",
-  "tmdb_api_key": "YOUR_TMDB_API_KEY_HERE"
+  "jellyfin_url": "http://your-jellyfin:port",
+  "jellyfin_api_key": "YOUR_JELLYFIN_API_KEY",
+  "tmdb_api_key": "YOUR_TMDB_API_KEY",
+  "jellyseer_url": "http://your-jellyseer:port",
+  "jellyseer_api_key": "YOUR_JELLYSEERR_API_KEY",
+  "collection_parent_id": "YOUR_COLLECTION_PARENT_ID"
 }""")
         print()
         return None
 
-    try:
-        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-            config = json.load(f)
-    except json.JSONDecodeError as e:
-        print(f"\nERROR: Invalid JSON in {CONFIG_FILE}\n  {e}\n")
-        return None
-    except OSError as e:
-        print(f"\nERROR: Could not read {CONFIG_FILE}\n  {e}\n")
-        return None
-
-    required = ["jellyfin_url", "jellyfin_api_key", "tmdb_api_key"]
+    required = ["jellyfin_url", "jellyfin_api_key", "tmdb_api_key", "jellyseer_url", "jellyseer_api_key", "collection_parent_id"]
     missing = [
         k for k in required
         if not config.get(k) or str(config.get(k)).startswith("YOUR_")
@@ -63,7 +145,10 @@ def load_config():
             print(f"  - {k}")
         print()
         return None
+
     return config
+    
+    return config, script_dir, config_file, txt_report, csv_report
 
 
 # ============================================================
@@ -181,18 +266,43 @@ def main():
     jellyfin_url = config["jellyfin_url"].rstrip("/")
     jellyfin_api_key = config["jellyfin_api_key"]
     tmdb_api_key = config["tmdb_api_key"]
+    jellyseer_url = config["jellyseer_url"].rstrip("/")
+    jellyseer_api_key = config["jellyseer_api_key"]
+    collection_parent_id = config["collection_parent_id"]
+
+    # === TEST JELLYFIN CONNECTION FIRST (fail fast) ===
+    print("Testing Jellyfin connection...", flush=True)
+    try:
+        system_info = jellyfin_request(
+            jellyfin_url, jellyfin_api_key, "/System/Info"
+        )
+        print(
+            f"Connected to Jellyfin {system_info.get('Version', 'unknown')} "
+            f"on {system_info.get('ServerName', 'unknown server')}\n"
+        )
+    except Exception:
+        print("ERROR: Could not connect to Jellyfin. Stopping.")
+        return 1
+
+    # === TEST JELLYSEER CONNECTION ===
+    can_push_to_jellyseer = True
+    print("Testing Jellyseer connection...", flush=True)
+    try:
+        jellyseer_request(
+            "/api/v1/status",
+            method="GET",
+            jellyseer_url=jellyseer_url,
+            jellyseer_api_key=jellyseer_api_key,
+        )
+        print("Jellyseer: CONNECTED - will push missing movies to Jellyseer")
+    except Exception:
+        print("Jellyseer: NOT REACHABLE - will produce reports only, skip Jellyseer push")
+        can_push_to_jellyseer = False
+
     today = datetime.date.today()
 
-    print(f"Jellyfin : {jellyfin_url}")
-    print(f"Config   : {CONFIG_FILE}")
-    print(f"Collections parent : {COLLECTION_PARENT_ID}")
-    print()
-    print("This scanner is READ-ONLY.")
-    print("It will not modify Jellyfin or your media.")
-    print()
-
-    # ---- test connection ----
-    print("Testing Jellyfin connection...", flush=True)
+    # Use collection_parent_id from config to scan collections
+    collection_parent_id = config["collection_parent_id"]
     try:
         system_info = jellyfin_request(
             jellyfin_url, jellyfin_api_key, "/System/Info"
@@ -283,7 +393,7 @@ def main():
         jellyfin_api_key,
         "/Items",
         {
-            "ParentId": COLLECTION_PARENT_ID,
+            "ParentId": collection_parent_id,
             "IncludeItemTypes": "BoxSet",
             "Recursive": "true",
             "Fields": "ProviderIds,ProductionYear,ChildCount",
@@ -436,6 +546,13 @@ def main():
                 )
 
         record(status, len(tmdb_movies), present_count, missing)
+
+        # Push missing movies to Jellyseer for Radarr integration (if Jellyseer is reachable)
+        if can_push_to_jellyseer and missing_count > 0:
+            push_missing_to_jellyseer(name, missing, jellyseer_url, jellyseer_api_key)
+        elif missing_count > 0:
+            print("  (Skipped Jellyseer push - Jellyseer not reachable)")
+
         time.sleep(0.15)
 
     # ========================================================
@@ -448,7 +565,7 @@ def main():
     with open(TXT_REPORT, "w", encoding="utf-8") as f:
         f.write(f"{bar}\nJELLYFIN COLLECTION GAP REPORT\n{bar}\n\n")
         f.write(f"Jellyfin URL: {jellyfin_url}\n")
-        f.write(f"Collections parent ID: {COLLECTION_PARENT_ID}\n")
+        f.write(f"Collections parent ID: {collection_parent_id}\n")
         f.write(f"Jellyfin movies: {len(jellyfin_movies)}\n")
         f.write(f"Movies with TMDb IDs: {len(jellyfin_by_tmdb)}\n")
         f.write(f"Movies without TMDb IDs: {len(movies_without_tmdb)}\n\n")
