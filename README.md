@@ -1,6 +1,6 @@
-# Jellyfin Collection Gap Scanner & Jellyseer Integration
+# Jellyfin Collection Gap Scanner & SEER Integration
 
-A Python script that checks Jellyfin collections for missing movies and pushes them to Jellyseer for Radarr integration.
+A Python script that checks Jellyfin collections for missing movies and pushes them to SEER for Radarr integration.
 
 ## Overview
 
@@ -14,8 +14,8 @@ This project consists of:
 ### What It Does
 
 - Scans your Jellyfin collections and identifies movies missing from your library
-- Pushes missing movies to Jellyseer via the `/api/v1/request` endpoint
-- Jellyseer forwards requests to Radarr for automatic movie addition
+- Pushes missing movies to SEER via the `/api/v1/request` endpoint
+- SEER forwards requests to Radarr for automatic movie addition
 - Generates reports of complete/incomplete collections
 
 ## Configuration
@@ -40,13 +40,13 @@ All settings are in `jellyfin_collection_gaps.json`.
 | `jellyfin_url` | Your Jellyfin server URL (include port) |
 | `jellyfin_api_key` | Jellyfin API key (from Jellyfin → Server Settings → API) |
 | `tmdb_api_key` | The Movie Database API key |
-| `jellyseer_url` | Your Jellyseer server URL |
-| `jellyseer_api_key` | Jellyseer API key (see below) |
+| `jellyseer_url` | Your SEER server URL |
+| `jellyseer_api_key` | SEER API key (see below) |
 | `collection_parent_id` | Jellyfin collection parent ID (find from Jellyfin API) |
 
-### Getting Your Jellyseer API Key
+### Getting Your SEER API Key
 
-1. Log into Jellyseer at `http://truenas.local:5055`
+1. Log into SEER at `http://truenas.local:5055`
 2. Go to **Settings** → **General** 
 3. Click **"Generate API Key"** or find the key in the settings
 4. Copy it to `jellyseer_api_key` in the config
@@ -71,7 +71,7 @@ python3 jellyfin_collection_gaps.py
 
 1. Place the `plugin/` directory in your Jellyfin plugins folder
 2. Restart Jellyfin
-3. Go to **Tools** → **Check Collection Gaps & Push to Jellyseer** (in Library context)
+3. Go to **Tools** → **Check Collection Gaps & Push to SEER** (in Library context)
 4. The plugin runs the scanner and shows notifications
 
 ## Output
@@ -120,7 +120,7 @@ Missing:
 ...
 ```
 
-## Jellyseer Integration
+## SEER Integration
 
 ### How It Works
 
@@ -133,10 +133,10 @@ Missing:
    - `languageProfileId` - Default: 1
    - `addOptions` - import options (download, search artworks)
 
-4. Jellyseer forwards these requests to Radarr
+4. SEER forwards these requests to Radarr
 5. Radarr adds the movies to your library (if configured)
 
-### Example Request Sent to Jellyseer
+### Example Request Sent to SEER
 
 ```json
 {
@@ -153,15 +153,15 @@ Missing:
 
 ### Expected Behavior
 
-- **If Jellyseer is running**: Missing movies are pushed → Radarr receives request
-- **If Jellyseer is offline**: Script reports "Connection refused" but continues (doesn't break)
+- **If SEER is running**: Missing movies are pushed → Radarr receives request
+- **If SEER is offline**: Script reports "Connection refused" but continues (doesn't break)
 - **Idempotent**: Re-requesting the same movie is safe (Radarr skips if already added)
 
 ## Plugin (Jellyfin Enhanced)
 
 The `plugin/` directory contains a Jellyfin Python plugin that:
 
-- Adds **"Check Collection Gaps & Push to Jellyseer"** to Jellyfin's Tools menu
+- Adds **"Check Collection Gaps & Push to SEER"** to Jellyfin's Tools menu
 - Runs the scanner script when selected
 - Shows Jellyfin notifications on completion
 - Can be triggered from any Library context
@@ -191,10 +191,10 @@ jellyfin_collection_gap_scanner_jellyseer/
 
 ## Requirements
 
-- Python 3.6+
+- Python 3.11+
 - Jellyfin server with movie library
 - TheMovieDB API key
-- Jellyseer server (optional but required for push functionality)
+- SEER server (optional but required for push functionality)
 - Jellyfin Python plugin support (Jellyfin 10+)
 
 ## Development
@@ -207,7 +207,7 @@ No formal test suite - the script validates itself by connecting to Jellyfin and
 
 - All configuration is in `jellyfin_collection_gaps.json`
 - Paths are auto-detected from `__file__` location
-- Jellyseer integration is in `push_missing_to_jellyseer()` function (lines ~46-69)
+- SEER integration is in `push_missing_to_jellyseer()` function (lines ~46-69)
 
 ### Adding New Features
 
